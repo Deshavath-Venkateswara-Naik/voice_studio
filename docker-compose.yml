@@ -1,0 +1,40 @@
+services:
+  voicestudio:
+    image: ghcr.io/debpalash/voicestudio:stable
+    volumes:
+      - voicestudio-data:/app/omnivoice_data
+    environment:
+      HF_HOME: /app/omnivoice_data/huggingface
+      OMNIVOICE_DATA_DIR: /app/omnivoice_data
+      OMNIVOICE_SERVER_MODE: "1"
+      OMNIVOICE_ANALYTICS_DISABLED: "1"
+      OMNIVOICE_API_KEY: ${OMNIVOICE_API_KEY:?run ./setup.sh first}
+      OMNIVOICE_TTS_BACKEND: omnivoice
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/debpalash/voicestudio:stable   # already contains FastAPI
+    working_dir: /srv
+    entrypoint: ["python3", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"      # this machine only; put HTTPS in front before opening it up
+    volumes:
+      - ./setup_model.py:/srv/setup_model.py:ro
+      - ./app.py:/srv/app.py:ro
+      - ./telugu_text.py:/srv/telugu_text.py:ro
+      - ./results:/results
+      - /etc/localtime:/etc/localtime:ro   # local time in result file names
+    environment:
+      VOICESTUDIO_URL: http://voicestudio:3900
+      RESULTS_DIR: /results
+      TTS_API_KEY: ${TTS_API_KEY:?run ./setup.sh first}
+      OMNIVOICE_API_KEY: ${OMNIVOICE_API_KEY:?run ./setup.sh first}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 30s
+      start_period: 30s
+    depends_on: [voicestudio]
+    restart: unless-stopped
+
+volumes:
+  voicestudio-data:
